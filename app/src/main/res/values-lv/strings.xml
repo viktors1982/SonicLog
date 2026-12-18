@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SonicLog</string>
+    <string name="widget_name">SonicLog Akustika</string>
+    <string name="widget_description">Pēdējās sesijas LAeq dBA un Dienas Trokšņa Deva % (100% bezsaistē, 0 INTERNET)</string>
+
+    <string name="notif_channel_name">Akustiskā telemetrija un dozimetrs</string>
+    <string name="notif_channel_desc">Lietotāja palaists fona trokšņa dozimetrs un nakts krākšanas telemetrija (audio faili netiek saglabāti).</string>
+
+    <!-- Apakšējā navigācija -->
+    <string name="nav_meter">Mērītājs</string>
+    <string name="nav_spectrum">Spektrs</string>
+    <string name="nav_room">Telpa</string>
+    <string name="nav_evidence">Pierādījumi</string>
+    <string name="nav_settings">Iestatījumi</string>
+
+    <!-- Tēmas un valodas -->
+    <string name="theme_oled">AMOLED Melns</string>
+    <string name="theme_dark">Tumšs</string>
+    <string name="theme_light">Gaišs</string>
+    <string name="theme_system">Sistēmas</string>
+    <string name="lang_system">Sistēmas</string>
+    <string name="lang_en">English</string>
+    <string name="lang_lv">Latviešu</string>
+
+    <!-- Svēršana, standarti, logi un kalibrācijas līmeņi -->
+    <string name="time_fast">Ātrais 125ms</string>
+    <string name="time_slow">Lēnais 1s</string>
+    <string name="time_impulse">Impulsa</string>
+    <string name="std_eu_niosh">ES / LV / NIOSH (85 dBA / 3 dB)</string>
+    <string name="std_osha">OSHA (90 dBA / 5 dB)</string>
+    <string name="win_hann">Hanna logs</string>
+    <string name="win_bh">Blackman-Harris</string>
+
+    <string name="tier_uncal_unprocessed">Nekalibrēts MEMS [UNPROCESSED]</string>
+    <string name="tier_uncal_fallback">Nekalibrēts MEMS [FALLBACK]</string>
+    <string name="tier_user_offset">Lietotāja nobīde (±dB)</string>
+    <string name="tier_usb_cal">USB-C .cal mikrofona profils</string>
+    <string name="tier_demo_sim">Akustiskais demo simulators</string>
+
+    <!-- Demo scenāriji -->
+    <string name="demo_quiet_office">Kluss birojs</string>
+    <string name="demo_street_traffic">Ielas satiksme</string>
+    <string name="demo_concert_club">Koncerts / Klubs</string>
+    <string name="demo_room_clap">Telpas plaukšķis RT60</string>
+    <string name="demo_overnight_snore">Nakts krākšana</string>
+    <string name="demo_coil_whine">18.4 kHz spoļu sīkoņa</string>
+
+    <!-- Signāla ģeneratora formas un ausis -->
+    <string name="wave_sine">Sinuss</string>
+    <string name="wave_square">Taisnstūris</string>
+    <string name="wave_sawtooth">Zāģzobs</string>
+    <string name="wave_white">Baltais</string>
+    <string name="wave_pink">Rozā</string>
+    <string name="wave_brown">Brūnais</string>
+    <string name="wave_log_sweep">Log slēpnis</string>
+    <string name="wave_polarity">Polaritāte</string>
+    <string name="ear_left">Kreisā auss</string>
+    <string name="ear_right">Labā auss</string>
+    <string name="ear_both">Abas ausis</string>
+
+    <!-- 1. cilne: Mērītājs un dozimetrs -->
+    <string name="meter_title">SPL mērītājs un dozimetrs</string>
+    <string name="meter_stats_title">IEC 61672 tiešraides statistika</string>
+    <string name="dosimeter_title">Trokšņa ekspozīcijas dozimetrs</string>
+    <string name="dosimeter_daily_dose">Dienas deva</string>
+    <string name="dosimeter_twa_8h">8h TWA</string>
+    <string name="dosimeter_safe_time">Drošais laiks</string>
+    <string name="demo_sim_live_title">1 klikšķa akustiskais demo simulators</string>
+    <string name="demo_sim_live_desc">Padod sintētiskus PCM signālus caur visiem reālajiem IEC/ISO DSP dzinējiem bez mikrofona atļaujas.</string>
+    <string name="action_start_mic">Sākt mikrofonu</string>
+    <string name="action_stop_mic">Apturēt mik.</string>
+    <string name="action_bg_dosimeter">Fona režīms</string>
+    <string name="action_stop_bg">Apturēt fonu</string>
+    <string name="action_reset">Atiestatīt</string>
+    <string name="action_stop_demo">Apturēt demo</string>
+    <string name="msg_mic_permission_denied">Mikrofona atļauja noraidīta — izmantojiet akustisko demo simulatoru vai piešķiriet atļauju.</string>
+
+    <!-- 2. cilne: RTA un spektrs -->
+    <string name="spectrum_title">RTA, spektrs un toņa laboratorija</string>
+    <string name="rta_card_title">ISO 266 1/3-oktāvas RTA (30 joslas)</string>
+    <string name="waterfall_title">Tiešraides ūdenskrituma spektrogramma</string>
+    <string name="ultrasonic_title">16–22 kHz ultraskaņas / spoļu sīkoņas detektors</string>
+    <string name="rpm_title">Akustiskais apgriezienu (RPM) un tīkla fona tahometrs</string>
+    <string name="tuner_title">YIN pamatfrekvences un instrumentu skaņotājs</string>
+    <string name="action_clear_peaks">Notīrīt maksimumus</string>
+    <string name="action_demo_coil_whine">Demo 18.4 kHz</string>
+
+    <!-- 3. cilne: Telpa un ģenerators -->
+    <string name="room_gen_title">Telpas akustika un signālu ģenerators</string>
+    <string name="rt60_card_title">ISO 3382 Šrēdera RT60 impulsa mērījums</string>
+    <string name="rt60_arm_clap">Gaidīt plaukšķi</string>
+    <string name="rt60_listening_clap">Klausās plaukšķi…</string>
+    <string name="rt60_demo_clap">Demo RT60 plaukšķis</string>
+    <string name="rt60_save_btn">Saglabāt RT60 mērījumu</string>
+    <string name="room_modes_title">Taisnstūra telpas modas un Sabīna / Eiringa simulācija</string>
+    <string name="siggen_title">Tīrs Kotlin signālu ģenerators un aizture</string>
+    <string name="action_play_tone">Atskaņot signālu</string>
+    <string name="action_stop_tone">Apturēt</string>
+    <string name="action_loopback_latency">Cilpas aizture</string>
+    <string name="uac_inspector_title">USB-C UAC un audio ceļa inspektors</string>
+    <string name="uac_honest_bt_note">Izmanto publiskās Android AudioDeviceInfo API. Bluetooth LDAC/aptX/LC3 kodeku nolasīšana bez root piekļuves ir ierobežota ar Android @hide API un netiek minēta.</string>
+
+    <!-- 4. cilne: Pierādījumi un krākšana -->
+    <string name="evidence_title">Trokšņa pierādījumi un krākšanas telemetrija</string>
+    <string name="evidence_zero_audio_title">NEVIENS balss vai PCM audio fails netiek saglabāts</string>
+    <string name="evidence_zero_audio_desc">Room SQLite datubāzē tiek glabāti tikai skaitliski dB un 30 joslu 1/3-oktāvas dati ar SHA-256 jaucējķēdi.</string>
+    <string name="action_start_evidence">Sākt pierādījumu</string>
+    <string name="action_start_snore">Nakts krākšana</string>
+    <string name="action_stop_save">Apturēt un saglabāt</string>
+    <string name="action_load_demo_sessions">Ielādēt demo pierādījumu un krākšanas sesijas</string>
+    <string name="evidence_empty">Vēl nav saglabātu SHA-256 sesiju. Sāciet mērījumu vai ielādējiet Demo datu kopu.</string>
+    <string name="tinnitus_title">Tinnīta frekvences pieskaņošana un skrīnings</string>
+    <string name="tinnitus_disclaimer">Tikai informatīvs rīks — nav medicīniska ierīce. Saglabājiet zemu skaļumu un dzirdes pārbaudei konsultējieties ar audiologu vai LOR ārstu.</string>
+    <string name="action_play_match">Atskaņot toni</string>
+    <string name="tinnitus_log_btn">Saglabāt toni</string>
+
+    <!-- 5. cilne: Kalibrācija un iestatījumi -->
+    <string name="settings_title">Kalibrācija, privātums un iestatījumi</string>
+    <string name="cal_section_title">Vadīta mikrofona kalibrācijas nobīde</string>
+    <string name="cal_section_desc">Pieskaņojiet pret IEC 60942 94 dB akustisko kalibratoru vai 1./2. klases references mērītāju (-20.0 līdz +20.0 dB).</string>
+    <string name="cal_prefer_unprocessed">Priekšroka UNPROCESSED audio avotam</string>
+    <string name="cal_prefer_unprocessed_desc">Apiet OS AGC/trokšņu slāpēšanu, ja ierīce atbalsta AudioSource.UNPROCESSED; pretējā gadījumā izmanto VOICE_RECOGNITION.</string>
+    <string name="cal_file_section_title">USB-C .cal mērījumu mikrofonu profili</string>
+    <string name="cal_import_btn">Importēt .cal failu</string>
+    <string name="cal_load_sample_btn">Ielādēt UMIK-1 paraugu</string>
+    <string name="demo_section_title">Akustiskā demo datu kopa</string>
+    <string name="demo_section_desc">Izveido SHA-256 ielas pierādījumu, nakts krākšanas telemetriju, ISO 3382 telpas RT60, UMIK-1 .cal profilu un tinnīta ierakstu.</string>
+    <string name="demo_load_btn">Ielādēt demo datus</string>
+    <string name="demo_clear_btn">Notīrīt visus datus</string>
+    <string name="privacy_audit_title">Trīs līmeņu nulles interneta audits</string>
+    <string name="settings_theme">Tēma</string>
+    <string name="settings_language">Valoda</string>
+    <string name="settings_updates_loghub">Pārbaudīt atjauninājumus caur LogHub</string>
+    <string name="settings_loghub_missing">LogHub nav instalēts šajā ierīcē.</string>
+</resources>

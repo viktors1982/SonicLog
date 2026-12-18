@@ -1,0 +1,493 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "fbcffa560d3ced5d19c159fa99eb9d3a",
+    "entities": [
+      {
+        "tableName": "telemetry_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `kind` TEXT NOT NULL, `startedAtMs` INTEGER NOT NULL, `endedAtMs` INTEGER NOT NULL, `standard` TEXT NOT NULL, `calibrationTier` TEXT NOT NULL, `calibrationOffsetDb` REAL NOT NULL, `calProfileName` TEXT, `laeqDb` REAL NOT NULL, `lcPeakDb` REAL NOT NULL, `lMaxDb` REAL NOT NULL, `lMinDb` REAL NOT NULL, `l10Db` REAL NOT NULL, `l50Db` REAL NOT NULL, `l90Db` REAL NOT NULL, `twa8hDb` REAL NOT NULL, `dosePct` REAL NOT NULL, `snoreEventsCount` INTEGER NOT NULL, `snoreIndexPerHr` REAL NOT NULL, `quietRatioPct` REAL NOT NULL, `sampleCount` INTEGER NOT NULL, `rootHashHex` TEXT NOT NULL, `chainValid` INTEGER NOT NULL, `notes` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtMs",
+            "columnName": "startedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAtMs",
+            "columnName": "endedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "standard",
+            "columnName": "standard",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "calibrationTier",
+            "columnName": "calibrationTier",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "calibrationOffsetDb",
+            "columnName": "calibrationOffsetDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "calProfileName",
+            "columnName": "calProfileName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "laeqDb",
+            "columnName": "laeqDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lcPeakDb",
+            "columnName": "lcPeakDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lMaxDb",
+            "columnName": "lMaxDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lMinDb",
+            "columnName": "lMinDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "l10Db",
+            "columnName": "l10Db",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "l50Db",
+            "columnName": "l50Db",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "l90Db",
+            "columnName": "l90Db",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "twa8hDb",
+            "columnName": "twa8hDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dosePct",
+            "columnName": "dosePct",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "snoreEventsCount",
+            "columnName": "snoreEventsCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "snoreIndexPerHr",
+            "columnName": "snoreIndexPerHr",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quietRatioPct",
+            "columnName": "quietRatioPct",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sampleCount",
+            "columnName": "sampleCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rootHashHex",
+            "columnName": "rootHashHex",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chainValid",
+            "columnName": "chainValid",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "telemetry_records",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sessionId` INTEGER NOT NULL, `sequenceIndex` INTEGER NOT NULL, `timestampMs` INTEGER NOT NULL, `laeqDb` REAL NOT NULL, `lceqDb` REAL NOT NULL, `lzeqDb` REAL NOT NULL, `lcPeakDb` REAL NOT NULL, `snoreFlag` INTEGER NOT NULL, `bandLevelsCsv` TEXT NOT NULL, `prevHashHex` TEXT NOT NULL, `recordHashHex` TEXT NOT NULL, FOREIGN KEY(`sessionId`) REFERENCES `telemetry_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "sessionId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sequenceIndex",
+            "columnName": "sequenceIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestampMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "laeqDb",
+            "columnName": "laeqDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lceqDb",
+            "columnName": "lceqDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lzeqDb",
+            "columnName": "lzeqDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lcPeakDb",
+            "columnName": "lcPeakDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "snoreFlag",
+            "columnName": "snoreFlag",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bandLevelsCsv",
+            "columnName": "bandLevelsCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "prevHashHex",
+            "columnName": "prevHashHex",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recordHashHex",
+            "columnName": "recordHashHex",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_telemetry_records_sessionId_sequenceIndex",
+            "unique": false,
+            "columnNames": [
+              "sessionId",
+              "sequenceIndex"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_telemetry_records_sessionId_sequenceIndex` ON `${TABLE_NAME}` (`sessionId`, `sequenceIndex`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "telemetry_sessions",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "sessionId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "room_measurements",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestampMs` INTEGER NOT NULL, `roomName` TEXT NOT NULL, `lengthM` REAL NOT NULL, `widthM` REAL NOT NULL, `heightM` REAL NOT NULL, `edtSec` REAL NOT NULL, `t20Sec` REAL NOT NULL, `t30Sec` REAL NOT NULL, `snrDb` REAL NOT NULL, `sabineRt60Sec` REAL NOT NULL, `eyringRt60Sec` REAL NOT NULL, `edcPointsCsv` TEXT NOT NULL, `notes` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestampMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "roomName",
+            "columnName": "roomName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lengthM",
+            "columnName": "lengthM",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "widthM",
+            "columnName": "widthM",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "heightM",
+            "columnName": "heightM",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "edtSec",
+            "columnName": "edtSec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "t20Sec",
+            "columnName": "t20Sec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "t30Sec",
+            "columnName": "t30Sec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "snrDb",
+            "columnName": "snrDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sabineRt60Sec",
+            "columnName": "sabineRt60Sec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eyringRt60Sec",
+            "columnName": "eyringRt60Sec",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "edcPointsCsv",
+            "columnName": "edcPointsCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "cal_profiles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `sourceFileName` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, `sensitivityOffsetDb` REAL NOT NULL, `pointCount` INTEGER NOT NULL, `minFreqHz` REAL NOT NULL, `maxFreqHz` REAL NOT NULL, `pointsCsv` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceFileName",
+            "columnName": "sourceFileName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "createdAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sensitivityOffsetDb",
+            "columnName": "sensitivityOffsetDb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointCount",
+            "columnName": "pointCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "minFreqHz",
+            "columnName": "minFreqHz",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maxFreqHz",
+            "columnName": "maxFreqHz",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pointsCsv",
+            "columnName": "pointsCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "tinnitus_matches",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestampMs` INTEGER NOT NULL, `frequencyHz` REAL NOT NULL, `relativeLevelDbfs` REAL NOT NULL, `earSide` TEXT NOT NULL, `notes` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestampMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "frequencyHz",
+            "columnName": "frequencyHz",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relativeLevelDbfs",
+            "columnName": "relativeLevelDbfs",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "earSide",
+            "columnName": "earSide",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fbcffa560d3ced5d19c159fa99eb9d3a')"
+    ]
+  }
+}

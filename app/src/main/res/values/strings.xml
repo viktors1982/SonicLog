@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SonicLog</string>
+    <string name="widget_name">SonicLog Acoustics</string>
+    <string name="widget_description">Latest LAeq dBA &amp; Daily Noise Dose % (100% Offline, 0 INTERNET)</string>
+
+    <string name="notif_channel_name">Acoustic Telemetry &amp; Dosimeter</string>
+    <string name="notif_channel_desc">Optional background noise dosimeter and overnight snore telemetry (zero audio files stored).</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_meter">Meter</string>
+    <string name="nav_spectrum">Spectrum</string>
+    <string name="nav_room">Room</string>
+    <string name="nav_evidence">Evidence</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Themes & Languages -->
+    <string name="theme_oled">AMOLED Black</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">System</string>
+    <string name="lang_system">System</string>
+    <string name="lang_en">English</string>
+    <string name="lang_lv">Latviešu</string>
+
+    <!-- Weightings, Standards, Windows & Tiers -->
+    <string name="time_fast">Fast 125ms</string>
+    <string name="time_slow">Slow 1s</string>
+    <string name="time_impulse">Impulse</string>
+    <string name="std_eu_niosh">EU / LV / NIOSH (85 dBA / 3 dB)</string>
+    <string name="std_osha">OSHA (90 dBA / 5 dB)</string>
+    <string name="win_hann">Hann</string>
+    <string name="win_bh">Blackman-Harris</string>
+
+    <string name="tier_uncal_unprocessed">Uncalibrated MEMS [UNPROCESSED]</string>
+    <string name="tier_uncal_fallback">Uncalibrated MEMS [FALLBACK]</string>
+    <string name="tier_user_offset">User Reference Offset (±dB)</string>
+    <string name="tier_usb_cal">USB-C .cal Mic Profile</string>
+    <string name="tier_demo_sim">Acoustic Demo Simulator</string>
+
+    <!-- Demo Scenarios -->
+    <string name="demo_quiet_office">Quiet Office</string>
+    <string name="demo_street_traffic">Street Traffic</string>
+    <string name="demo_concert_club">Concert / Club</string>
+    <string name="demo_room_clap">Room Clap RT60</string>
+    <string name="demo_overnight_snore">Overnight Snore</string>
+    <string name="demo_coil_whine">18.4 kHz Coil Whine</string>
+
+    <!-- Signal Generator Waveforms & Ears -->
+    <string name="wave_sine">Sine</string>
+    <string name="wave_square">Square</string>
+    <string name="wave_sawtooth">Sawtooth</string>
+    <string name="wave_white">White</string>
+    <string name="wave_pink">Pink</string>
+    <string name="wave_brown">Brown</string>
+    <string name="wave_log_sweep">Log Sweep</string>
+    <string name="wave_polarity">Polarity</string>
+    <string name="ear_left">Left Ear</string>
+    <string name="ear_right">Right Ear</string>
+    <string name="ear_both">Both Ears</string>
+
+    <!-- Tab 1: Meter & Dose -->
+    <string name="meter_title">SPL Meter &amp; Dosimeter</string>
+    <string name="meter_stats_title">IEC 61672 Live Statistics</string>
+    <string name="dosimeter_title">Noise Exposure Dosimeter</string>
+    <string name="dosimeter_daily_dose">Daily Dose</string>
+    <string name="dosimeter_twa_8h">8h TWA</string>
+    <string name="dosimeter_safe_time">Safe Time Left</string>
+    <string name="demo_sim_live_title">1-Tap Acoustic Demo Simulator</string>
+    <string name="demo_sim_live_desc">Feed synthetic calibrated PCM waveforms live through all real IEC/ISO DSP engines without microphone access.</string>
+    <string name="action_start_mic">Start Live Mic</string>
+    <string name="action_stop_mic">Stop Mic</string>
+    <string name="action_bg_dosimeter">BG Service</string>
+    <string name="action_stop_bg">Stop BG</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_stop_demo">Stop Demo</string>
+    <string name="msg_mic_permission_denied">Microphone permission denied — use the Acoustic Demo Simulator or grant permission to measure live sound.</string>
+
+    <!-- Tab 2: RTA & Spectrum -->
+    <string name="spectrum_title">RTA, Spectrum &amp; Pitch Lab</string>
+    <string name="rta_card_title">ISO 266 1/3-Octave RTA (30 Bands)</string>
+    <string name="waterfall_title">Live Waterfall Spectrogram</string>
+    <string name="ultrasonic_title">16–22 kHz Ultrasonic / Coil-Whine Detector</string>
+    <string name="rpm_title">Acoustic RPM &amp; Mains Hum Tachometer</string>
+    <string name="tuner_title">YIN Fundamental Pitch &amp; Instrument Tuner</string>
+    <string name="action_clear_peaks">Clear Peaks</string>
+    <string name="action_demo_coil_whine">Demo 18.4 kHz</string>
+
+    <!-- Tab 3: Room & Gen -->
+    <string name="room_gen_title">Room Acoustics &amp; Signal Gen</string>
+    <string name="rt60_card_title">ISO 3382 Schroeder RT60 Impulse Capture</string>
+    <string name="rt60_arm_clap">Arm Clap Capture</string>
+    <string name="rt60_listening_clap">Listening for Clap…</string>
+    <string name="rt60_demo_clap">Demo RT60 Clap</string>
+    <string name="rt60_save_btn">Save RT60 Measurement</string>
+    <string name="room_modes_title">Rectangular Room Modes &amp; Sabine/Eyring</string>
+    <string name="siggen_title">Pure-Kotlin Signal Generator &amp; Latency</string>
+    <string name="action_play_tone">Play Signal</string>
+    <string name="action_stop_tone">Stop</string>
+    <string name="action_loopback_latency">Loopback Latency</string>
+    <string name="uac_inspector_title">USB-C UAC &amp; Audio Path Inspector</string>
+    <string name="uac_honest_bt_note">Uses public Android AudioDeviceInfo APIs. Bluetooth LDAC/aptX/LC3 codec readout is restricted to Android @hide system APIs on non-root devices and is never guessed.</string>
+
+    <!-- Tab 4: Evidence & Snore -->
+    <string name="evidence_title">Noise Evidence &amp; Snore Telemetry</string>
+    <string name="evidence_zero_audio_title">ZERO Voice or PCM Audio Stored on Disk</string>
+    <string name="evidence_zero_audio_desc">Only numerical dB levels and 30-band 1/3-octave telemetry are persisted in Room SQLite with SHA-256 hash chaining.</string>
+    <string name="action_start_evidence">Start Evidence Log</string>
+    <string name="action_start_snore">Overnight Snore</string>
+    <string name="action_stop_save">Stop &amp; Save</string>
+    <string name="action_load_demo_sessions">Load Demo Evidence &amp; Snore Sessions</string>
+    <string name="evidence_empty">No saved SHA-256 telemetry sessions yet. Start an Evidence/Snore session or load the Demo Dataset.</string>
+    <string name="tinnitus_title">Tinnitus Frequency Matcher &amp; Screening</string>
+    <string name="tinnitus_disclaimer">Non-medical-device informational tool only. Keep volume low and consult an audiologist or ENT physician for hearing evaluation.</string>
+    <string name="action_play_match">Play Tone</string>
+    <string name="tinnitus_log_btn">Log Match</string>
+
+    <!-- Tab 5: Calibration & Settings -->
+    <string name="settings_title">Calibration, Privacy &amp; Settings</string>
+    <string name="cal_section_title">Guided Microphone Calibration Offset</string>
+    <string name="cal_section_desc">Match against an IEC 60942 94 dB acoustic calibrator or trusted Class 1/2 reference meter (-20.0 to +20.0 dB).</string>
+    <string name="cal_prefer_unprocessed">Prefer UNPROCESSED Audio Source</string>
+    <string name="cal_prefer_unprocessed_desc">Bypasses OS AGC/noise suppression when hardware supports AudioSource.UNPROCESSED; falls back cleanly to VOICE_RECOGNITION.</string>
+    <string name="cal_file_section_title">USB-C .cal Measurement Mic Profiles</string>
+    <string name="cal_import_btn">Import .cal File</string>
+    <string name="cal_load_sample_btn">Load Sample UMIK-1</string>
+    <string name="demo_section_title">Acoustic Demo Dataset</string>
+    <string name="demo_section_desc">Populate SHA-256 Street Evidence, Overnight Snore Telemetry, ISO 3382 Room RT60, UMIK-1 .cal profile, and Tinnitus log.</string>
+    <string name="demo_load_btn">Load Demo Dataset</string>
+    <string name="demo_clear_btn">Clear All Data</string>
+    <string name="privacy_audit_title">Triple-Layer Zero-Internet Audit</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_updates_loghub">Check Updates via LogHub</string>
+    <string name="settings_loghub_missing">LogHub is not installed on this device.</string>
+</resources>

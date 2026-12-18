@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer OLED precision SPL ring track -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#2A0F1E"
+        android:strokeWidth="6.2"
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z" />
+    <!-- Signature Hot Pink #EC4899 SPL gauge arc -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#EC4899"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:pathData="M31.5,75.5 A31,31 0 1,1 76.5,75.5" />
+    <!-- Acoustic spectrum / RTA waveform bars -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#F472B6"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:pathData="M37,59 V49" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#EC4899"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:pathData="M45.5,65 V43" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FDF2F8"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:pathData="M54,70 V38" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#EC4899"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:pathData="M62.5,64 V44" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:pathData="M71,58 V50" />
+</vector>
