@@ -118,7 +118,7 @@ object RoomAcousticsEngine {
                 var blkSum = 0.0
                 for (j in 0 until blockSize) {
                     val v = samples[peakIdx + offset + j].toDouble()
-                    blkSum += v * v
+                    if (v.isFinite()) blkSum += v * v
                 }
                 if (blkSum / blockSize <= noiseGate) {
                     consecutiveFloor++
@@ -149,9 +149,9 @@ object RoomAcousticsEngine {
             10.0 * log10((edcEnergy[k] / totalEnergy).coerceAtLeast(1e-12))
         }
 
-        // 5. Linear regressions per ISO 3382:
-        // EDT: -0.5 to -10 dB, T20: -5 to -25 dB, T30: -5 to -35 dB -> extrapolated to -60 dB
-        val edt = regressRt60(edcDb, sampleRate, upperDb = -0.5, lowerDb = -10.0)
+        // 5. Linear regressions per ISO 3382-1:
+        // EDT: 0 to -10 dB, T20: -5 to -25 dB, T30: -5 to -35 dB -> extrapolated to -60 dB
+        val edt = regressRt60(edcDb, sampleRate, upperDb = 0.0, lowerDb = -10.0)
         val t20 = regressRt60(edcDb, sampleRate, upperDb = -5.0, lowerDb = -25.0)
         val t30 = regressRt60(edcDb, sampleRate, upperDb = -5.0, lowerDb = -35.0)
 
@@ -241,21 +241,31 @@ object RoomAcousticsEngine {
         maxFreqHz: Double = 300.0,
         speedOfSound: Double = SPEED_OF_SOUND_M_S
     ): List<RoomMode> {
-        if (lengthM <= 0.5 || widthM <= 0.5 || heightM <= 0.5) return emptyList()
+        if (!lengthM.isFinite() || !widthM.isFinite() || !heightM.isFinite() ||
+            !minFreqHz.isFinite() || !maxFreqHz.isFinite() || !speedOfSound.isFinite() ||
+            lengthM <= 0.5 || widthM <= 0.5 || heightM <= 0.5 ||
+            speedOfSound <= 10.0 || maxFreqHz <= minFreqHz
+        ) {
+            return emptyList()
+        }
 
-        val maxP = ((2.0 * maxFreqHz * lengthM) / speedOfSound).toInt().coerceIn(1, 20)
-        val maxQ = ((2.0 * maxFreqHz * widthM) / speedOfSound).toInt().coerceIn(1, 20)
-        val maxR = ((2.0 * maxFreqHz * heightM) / speedOfSound).toInt().coerceIn(1, 20)
+        val maxTerm = ((2.0 * maxFreqHz) / speedOfSound).let { it * it }
+        val maxP = ((2.0 * maxFreqHz * lengthM) / speedOfSound).toInt().coerceIn(1, 60)
+        val maxQ = ((2.0 * maxFreqHz * widthM) / speedOfSound).toInt().coerceIn(1, 60)
+        val maxR = ((2.0 * maxFreqHz * heightM) / speedOfSound).toInt().coerceIn(1, 60)
 
         val modes = mutableListOf<RoomMode>()
         for (p in 0..maxP) {
             val pTerm = (p / lengthM) * (p / lengthM)
+            if (pTerm > maxTerm) break
             for (q in 0..maxQ) {
-                val qTerm = (q / widthM) * (q / widthM)
+                val pqTerm = pTerm + (q / widthM) * (q / widthM)
+                if (pqTerm > maxTerm) break
                 for (r in 0..maxR) {
                     if (p == 0 && q == 0 && r == 0) continue
-                    val rTerm = (r / heightM) * (r / heightM)
-                    val freq = (speedOfSound / 2.0) * sqrt(pTerm + qTerm + rTerm)
+                    val sumTerm = pqTerm + (r / heightM) * (r / heightM)
+                    if (sumTerm > maxTerm) break
+                    val freq = (speedOfSound / 2.0) * sqrt(sumTerm)
                     if (freq in minFreqHz..maxFreqHz) {
                         val nonZero = (if (p > 0) 1 else 0) + (if (q > 0) 1 else 0) + (if (r > 0) 1 else 0)
                         val type = when (nonZero) {
@@ -286,9 +296,14 @@ object RoomAcousticsEngine {
         panelAreaM2: Double = 0.72, // standard 120×60 cm broadband panel
         panelAlpha: Double = 0.85
     ): RoomReverbSimResult {
-        val l = lengthM.coerceIn(1.0, 50.0)
-        val w = widthM.coerceIn(1.0, 50.0)
-        val h = heightM.coerceIn(1.5, 20.0)
+        val l = (if (lengthM.isFinite()) lengthM else 5.0).coerceIn(1.0, 50.0)
+        val w = (if (widthM.isFinite()) widthM else 4.0).coerceIn(1.0, 50.0)
+        val h = (if (heightM.isFinite()) heightM else 2.7).coerceIn(1.5, 20.0)
+        val safeWallAlpha = (if (baseWallAlpha.isFinite()) baseWallAlpha else 0.08).coerceIn(0.01, 0.99)
+        val safeFloorAlpha = (if (floorAlpha.isFinite()) floorAlpha else 0.15).coerceIn(0.01, 0.99)
+        val safeCeilingAlpha = (if (ceilingAlpha.isFinite()) ceilingAlpha else 0.10).coerceIn(0.01, 0.99)
+        val safePanelArea = (if (panelAreaM2.isFinite()) panelAreaM2 else 0.72).coerceAtLeast(0.0)
+        val safePanelAlpha = (if (panelAlpha.isFinite()) panelAlpha else 0.85).coerceIn(0.01, 0.99)
 
         val volume = l * w * h
         val floorArea = l * w
@@ -296,15 +311,15 @@ object RoomAcousticsEngine {
         val wallArea = 2.0 * (l + w) * h
         val totalArea = floorArea + ceilingArea + wallArea
 
-        val panelsTotalArea = (panelCount.coerceAtLeast(0) * panelAreaM2.coerceAtLeast(0.0))
+        val panelsTotalArea = (panelCount.coerceAtLeast(0) * safePanelArea)
             .coerceAtMost(wallArea * 0.85)
         val bareWallArea = (wallArea - panelsTotalArea).coerceAtLeast(0.0)
 
         val totalAbsorption = (
-            floorArea * floorAlpha.coerceIn(0.01, 0.99) +
-                ceilingArea * ceilingAlpha.coerceIn(0.01, 0.99) +
-                bareWallArea * baseWallAlpha.coerceIn(0.01, 0.99) +
-                panelsTotalArea * panelAlpha.coerceIn(0.01, 0.99)
+            floorArea * safeFloorAlpha +
+                ceilingArea * safeCeilingAlpha +
+                bareWallArea * safeWallAlpha +
+                panelsTotalArea * safePanelAlpha
             ).coerceAtLeast(0.05)
 
         val avgAlpha = (totalAbsorption / totalArea).coerceIn(0.01, 0.98)

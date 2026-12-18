@@ -28,7 +28,7 @@ Smartphone sound meters typically inject ad SDKs, hide 1/3-octave RTA or RT60 be
 - **30-Band ISO 266 1/3-Octave RTA (`25 Hz – 20 kHz`)** with floating peak-hold markers + live **Waterfall Spectrogram** Compose Canvas.
 - **16–22 kHz Ultrasonic / Coil-Whine / Switching-PSU Detector** — sub-bin parabolic peak detection and prominence above ultrasonic noise floor.
 - **Acoustic RPM & Harmonic Tachometer** — detects 50/60 Hz AC mains hum and calculates rotating fan/pump blade-pass speed (`RPM = freq × 60 / blades`).
-- **YIN Fundamental Pitch & Instrument Tuner** — accurate fundamental frequency (`55–2000 Hz`), musical note (`A4`, `C4`, etc.), and `-50..+50¢` cents deviation bar.
+- **YIN Fundamental Pitch & Instrument Tuner** — accurate $O(N \log N)$ FFT-accelerated fundamental frequency (`50–2000 Hz`), musical note (`A4`, `C4`, etc.), and `-50..+50¢` cents deviation bar.
 
 #### 3. ISO 3382 Room Acoustics (RT60), Room Modes & Signal Generator
 - **Impulse / Clap Capture & Schroeder Backward Integration** — computes **EDT, T20, T30 (RT60)** decay times, SNR, and interactive Energy Decay Curve (EDC) Canvas.

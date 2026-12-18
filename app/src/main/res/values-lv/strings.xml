@@ -75,6 +75,7 @@
     <string name="action_reset">Atiestatīt</string>
     <string name="action_stop_demo">Apturēt demo</string>
     <string name="msg_mic_permission_denied">Mikrofona atļauja noraidīta — izmantojiet akustisko demo simulatoru vai piešķiriet atļauju.</string>
+    <string name="msg_high_volume_warning">Mediju skaļums ir augsts (%d%%) — samaziniet skaļumu dzirdes aizsardzībai pirms augstfrekvences toņu atskaņošanas.</string>
 
     <!-- 2. cilne: RTA un spektrs -->
     <string name="spectrum_title">RTA, spektrs un toņa laboratorija</string>

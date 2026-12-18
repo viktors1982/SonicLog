@@ -1,5 +1,6 @@
 package com.soniclog.acoustics.service
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,11 +8,13 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.soniclog.acoustics.MainActivity
 import com.soniclog.acoustics.R
 import com.soniclog.acoustics.SonicLogApp
@@ -39,10 +42,20 @@ class AcousticTelemetryService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val app = application as? SonicLogApp ?: return START_NOT_STICKY
+        val app = application as? SonicLogApp ?: run {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val controller = app.container.acousticController
 
-        if (intent?.action == ACTION_STOP) {
+        // Never attempt background microphone FGS restart on null OS intent (API 34-36 restriction)
+        if (intent == null) {
+            controller.setForegroundServiceActive(false)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (intent.action == ACTION_STOP) {
             serviceScope.launch {
                 controller.stopAndSaveTelemetrySession()
                 controller.stopCapture()
@@ -53,9 +66,16 @@ class AcousticTelemetryService : Service() {
             return START_NOT_STICKY
         }
 
-        val kindName = intent?.getStringExtra(EXTRA_SESSION_KIND) ?: SessionKind.DOSIMETER_EVIDENCE.name
+        // Android 14+ (API 34-36) throws SecurityException if startForeground(MICROPHONE) is invoked without RECORD_AUDIO
+        if (!controller.hasRecordAudioPermission()) {
+            controller.setForegroundServiceActive(false)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val kindName = intent.getStringExtra(EXTRA_SESSION_KIND) ?: SessionKind.DOSIMETER_EVIDENCE.name
         val kind = SessionKind.entries.firstOrNull { it.name == kindName } ?: SessionKind.DOSIMETER_EVIDENCE
-        val title = intent?.getStringExtra(EXTRA_SESSION_TITLE) ?: getString(R.string.notif_channel_name)
+        val title = intent.getStringExtra(EXTRA_SESSION_TITLE) ?: getString(R.string.notif_channel_name)
 
         ensureNotificationChannel()
         val initialNotif = buildNotification(title, "Starting 0-audio telemetry…")
@@ -63,9 +83,18 @@ class AcousticTelemetryService : Service() {
         val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         } else 0
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, initialNotif, fgType)
+        val startedFg = runCatching {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, initialNotif, fgType)
+            true
+        }.getOrDefault(false)
 
-        if (!controller.state.value.isRunning) {
+        if (!startedFg) {
+            controller.setForegroundServiceActive(false)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (!controller.state.value.isRunning || controller.state.value.isDemoMode) {
             if (!controller.startLiveMicrophone()) {
                 controller.setForegroundServiceActive(false)
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -95,7 +124,8 @@ class AcousticTelemetryService : Service() {
             }
         }
 
-        return START_STICKY
+        // START_NOT_STICKY is mandatory for microphone FGS on Android 14-16 to prevent illegal background restarts
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -152,20 +182,32 @@ class AcousticTelemetryService : Service() {
         const val EXTRA_SESSION_KIND = "extra_session_kind"
         const val EXTRA_SESSION_TITLE = "extra_session_title"
 
-        fun start(context: Context, title: String, kind: SessionKind) {
+        fun start(context: Context, title: String, kind: SessionKind): Boolean {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
             val intent = Intent(context, AcousticTelemetryService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_SESSION_TITLE, title)
                 putExtra(EXTRA_SESSION_KIND, kind.name)
             }
-            context.startForegroundService(intent)
+            return runCatching {
+                context.startForegroundService(intent)
+                true
+            }.getOrDefault(false)
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, AcousticTelemetryService::class.java).apply {
+            val serviceIntent = Intent(context, AcousticTelemetryService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            runCatching { context.startService(serviceIntent) }
+                .onFailure {
+                    // Fallback if service is already idle or app is backgrounded on API 26+
+                    runCatching { context.stopService(serviceIntent) }
+                }
         }
     }
 }

@@ -1,7 +1,9 @@
 package com.soniclog.acoustics.ui.screens
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -106,7 +108,7 @@ fun EvidenceSnoreScreen(
     var tinnitusNorm by remember { mutableFloatStateOf(0.75f) } // ~5600 Hz on log 250..16000
     var tinnitusGainDbfs by remember { mutableDoubleStateOf(-36.0) }
     var tinnitusEar by remember { mutableStateOf(EarSide.BOTH) }
-    var isTinnitusPlaying by remember { mutableStateOf(false) }
+    val isTinnitusPlaying by container.acousticController.signalPlayer.isPlayingFlow.collectAsStateWithLifecycle()
 
     val tinnitusFreqHz = remember(tinnitusNorm) {
         250.0 * (16000.0 / 250.0).pow(tinnitusNorm.toDouble())
@@ -135,9 +137,8 @@ fun EvidenceSnoreScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            if (isTinnitusPlaying) {
+            if (container.acousticController.signalPlayer.isPlaying) {
                 container.acousticController.signalPlayer.stop()
-                isTinnitusPlaying = false
             }
         }
     }
@@ -448,7 +449,9 @@ fun EvidenceSnoreScreen(
                                 tinnitusNorm = v
                                 val f = 250.0 * (16000.0 / 250.0).pow(v.toDouble())
                                 if (isTinnitusPlaying) {
-                                    container.acousticController.signalPlayer.updateParameters(SignalWaveform.SINE, f, tinnitusGainDbfs)
+                                    container.acousticController.signalPlayer.updateParameters(
+                                        SignalWaveform.SINE, f, tinnitusGainDbfs, tinnitusEar
+                                    )
                                 }
                             },
                             valueRange = 0f..1f
@@ -458,7 +461,9 @@ fun EvidenceSnoreScreen(
                             onValueChange = { g ->
                                 tinnitusGainDbfs = g.toDouble()
                                 if (isTinnitusPlaying) {
-                                    container.acousticController.signalPlayer.updateParameters(SignalWaveform.SINE, tinnitusFreqHz, tinnitusGainDbfs)
+                                    container.acousticController.signalPlayer.updateParameters(
+                                        SignalWaveform.SINE, tinnitusFreqHz, tinnitusGainDbfs, tinnitusEar
+                                    )
                                 }
                             },
                             valueRange = -54f..-14f
@@ -468,7 +473,14 @@ fun EvidenceSnoreScreen(
                             EarSide.entries.forEach { side ->
                                 FilterChip(
                                     selected = tinnitusEar == side,
-                                    onClick = { tinnitusEar = side },
+                                    onClick = {
+                                        tinnitusEar = side
+                                        if (isTinnitusPlaying) {
+                                            container.acousticController.signalPlayer.updateParameters(
+                                                SignalWaveform.SINE, tinnitusFreqHz, tinnitusGainDbfs, side
+                                            )
+                                        }
+                                    },
                                     label = { Text(stringResource(side.labelRes()), fontSize = 11.sp) }
                                 )
                             }
@@ -479,10 +491,26 @@ fun EvidenceSnoreScreen(
                                 onClick = {
                                     if (isTinnitusPlaying) {
                                         container.acousticController.signalPlayer.stop()
-                                        isTinnitusPlaying = false
                                     } else {
-                                        container.acousticController.signalPlayer.start(scope, SignalWaveform.SINE, tinnitusFreqHz, tinnitusGainDbfs)
-                                        isTinnitusPlaying = true
+                                        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                                        val volPct = if (am != null) {
+                                            val maxV = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                            (am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100) / maxV
+                                        } else 0
+                                        if (volPct >= 70) {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(R.string.msg_high_volume_warning, volPct)
+                                                )
+                                            }
+                                        }
+                                        container.acousticController.signalPlayer.start(
+                                            scope = scope,
+                                            waveform = SignalWaveform.SINE,
+                                            frequencyHz = tinnitusFreqHz,
+                                            gainDbfs = tinnitusGainDbfs,
+                                            earSide = tinnitusEar
+                                        )
                                     }
                                 },
                                 modifier = Modifier.weight(1f),

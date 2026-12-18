@@ -1,5 +1,10 @@
 package com.soniclog.acoustics.ui.screens
 
+import android.Manifest
+import android.content.Context
+import android.media.AudioManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -114,10 +119,24 @@ fun RoomGenScreen(
     var selectedWaveform by remember { mutableStateOf(SignalWaveform.SINE) }
     var freqSliderNorm by remember { mutableFloatStateOf(0.566f) } // ~1000 Hz on log 20..20000
     var genGainDbfs by remember { mutableDoubleStateOf(-18.0) }
-    var isGenPlaying by remember { mutableStateOf(container.acousticController.signalPlayer.isPlaying) }
+    val isGenPlaying by container.acousticController.signalPlayer.isPlayingFlow.collectAsStateWithLifecycle()
 
     val genFreqHz = remember(freqSliderNorm) {
         20.0 * (20000.0 / 20.0).pow(freqSliderNorm.toDouble())
+    }
+
+    val micDeniedMsg = stringResource(R.string.msg_mic_permission_denied)
+    val rt60MicPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (!live.isRunning || live.isDemoMode) {
+                container.acousticController.startLiveMicrophone()
+            }
+            container.acousticController.armRt60ClapCapture()
+        } else {
+            scope.launch { snackbarHostState.showSnackbar(micDeniedMsg) }
+        }
     }
 
     // USB-C UAC & AudioDeviceInfo Hardware Inspector
@@ -174,10 +193,14 @@ fun RoomGenScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
-                                    if (!live.isRunning && container.acousticController.hasRecordAudioPermission()) {
-                                        container.acousticController.startLiveMicrophone()
+                                    if (container.acousticController.hasRecordAudioPermission()) {
+                                        if (!live.isRunning || live.isDemoMode) {
+                                            container.acousticController.startLiveMicrophone()
+                                        }
+                                        container.acousticController.armRt60ClapCapture()
+                                    } else {
+                                        rt60MicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                     }
-                                    container.acousticController.armRt60ClapCapture()
                                 },
                                 modifier = Modifier.weight(1.1f),
                                 colors = ButtonDefaults.buttonColors(
@@ -452,10 +475,20 @@ fun RoomGenScreen(
                                 onClick = {
                                     if (isGenPlaying) {
                                         container.acousticController.signalPlayer.stop()
-                                        isGenPlaying = false
                                     } else {
+                                        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                                        val volPct = if (am != null) {
+                                            val maxV = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                            (am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100) / maxV
+                                        } else 0
+                                        if (volPct >= 75 && (genFreqHz >= 8000.0 || genGainDbfs >= -12.0)) {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(R.string.msg_high_volume_warning, volPct)
+                                                )
+                                            }
+                                        }
                                         container.acousticController.signalPlayer.start(scope, selectedWaveform, genFreqHz, genGainDbfs)
-                                        isGenPlaying = true
                                     }
                                 },
                                 modifier = Modifier.weight(1f),

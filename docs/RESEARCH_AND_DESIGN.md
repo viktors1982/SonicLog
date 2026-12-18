@@ -26,10 +26,10 @@ Resulting accuracy across `31.5 Hz – 16 kHz` at `48 kHz`: **maximum absolute d
 - Iterative Cooley-Tukey Radix-2 FFT (`4096` or `8192` samples) with Hann or 4-term Blackman-Harris windowing and coherent/ENBW normalization.
 - **ISO 266 30-Band 1/3-Octave RTA (`25 Hz – 20 kHz`)** integrates fractional bin overlap across $[f_c / 2^{1/6}, f_c \cdot 2^{1/6}]$ and applies log-frequency interpolated `.cal` microphone corrections (`CalFileParser.kt`).
 - **16–22 kHz Ultrasonic / Coil-Whine Detector** estimates the median noise floor in the ultrasonic band and applies parabolic sub-bin interpolation to report peak frequency and dB prominence.
-- **YIN Pitch Tracker** implements de Cheveigné & Kawahara's (2002) difference function, cumulative mean normalized difference function (CMNDF), threshold-0.15 first-minimum picking, and parabolic lag refinement for accurate fundamental frequency and cents (`-50..+50¢`).
+- **YIN Pitch Tracker** implements de Cheveigné & Kawahara's (2002) difference function accelerated to $O(N \log N)$ via Radix-2 FFT cross-correlation and prefix-sum energies, cumulative mean normalized difference function (CMNDF), threshold-0.15 first-minimum picking, and parabolic lag refinement for accurate fundamental frequency (`50–2000 Hz`) and cents (`-50..+50¢`).
 
 ## 4. ISO 3382 Room Acoustics & Signal Synthesis (`RoomAcousticsEngine.kt`, `AudioSignalGenerator.kt`)
-- **Schroeder Backward Integration:** Locates the impulse peak, estimates tail noise floor, applies Lundeby-style truncation to avoid tail noise inflation, integrates $E[n] = \sum_{k=n}^{N-1} h^2[k]$ backward, and performs linear least-squares regression over `-0.5..-10 dB` (EDT), `-5..-25 dB` (T20), and `-5..-35 dB` (T30).
+- **Schroeder Backward Integration:** Locates the impulse peak, estimates tail noise floor, applies Lundeby-style truncation to avoid tail noise inflation, integrates $E[n] = \sum_{k=n}^{N-1} h^2[k]$ backward, and performs linear least-squares regression over `0..-10 dB` (EDT), `-5..-25 dB` (T20), and `-5..-35 dB` (T30).
 - **Room Modes & Sabine/Eyring:** Computes all rectangular resonant frequencies $f_{p,q,r} = \frac{c}{2}\sqrt{(p/L)^2 + (q/W)^2 + (r/H)^2}$ in `20–300 Hz`, Schroeder frequency $f_S = 2000\sqrt{RT_{60}/V}$, and Sabine vs Eyring absorption curves.
 - **Signal Generator & Loopback Latency:** Synthesizes Sine, Square, Sawtooth, White, Paul Kellet Pink (-3 dB/oct), Brown (-6 dB/oct), Log Sweep, and asymmetric Polarity Pulse waveforms, plus cross-correlation round-trip latency estimation on a 20 ms linear chirp probe.
 

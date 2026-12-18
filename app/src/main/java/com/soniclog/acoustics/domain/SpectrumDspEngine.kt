@@ -163,32 +163,33 @@ object SpectrumDspEngine {
         rpmBladeCount: Int = 7
     ): SpectrumAnalysisResult {
         val validN = nextLowerPowerOfTwo(fftSize.coerceIn(512, 16384))
-        val win = windowCoefficients(validN, window)
+        val copyCount = minOf(samples.size, validN)
         val real = DoubleArray(validN)
         val imag = DoubleArray(validN)
 
-        // Coherent gain (for pure tone peak amplitude accuracy) & window power sum (for band energy)
+        // Window strictly over the available copyCount samples before zero-padding to validN so
+        // shorter inputs never suffer half-window discontinuity or -6 dB amplitude loss.
         var winSum = 0.0
         var winSqSum = 0.0
-        val copyCount = minOf(samples.size, validN)
-        // Use the most recent validN samples if buffer is larger
-        val startOffset = (samples.size - copyCount).coerceAtLeast(0)
-        for (i in 0 until validN) {
-            val w = win[i]
-            winSum += w
-            winSqSum += w * w
-            val s = if (i < copyCount) {
+        if (copyCount > 0) {
+            val win = windowCoefficients(copyCount, window)
+            val startOffset = (samples.size - copyCount).coerceAtLeast(0)
+            for (i in 0 until copyCount) {
+                val w = win[i]
+                winSum += w
+                winSqSum += w * w
                 val raw = samples[startOffset + i].toDouble()
-                if (raw.isFinite()) raw else 0.0
-            } else 0.0
-            real[i] = s * w
+                val s = if (raw.isFinite()) raw else 0.0
+                real[i] = s * w
+            }
         }
 
         fftInPlace(real, imag)
 
         val bins = validN / 2 + 1
         val binWidthHz = sampleRate.toDouble() / validN.toDouble()
-        val refDb = SplAndDosimeterEngine.NOMINAL_FULL_SCALE_SPL_DB + calibrationOffsetDb.coerceIn(-20.0, 20.0)
+        val calDb = if (calibrationOffsetDb.isFinite()) calibrationOffsetDb.coerceIn(-40.0, 40.0) else 0.0
+        val refDb = SplAndDosimeterEngine.NOMINAL_FULL_SCALE_SPL_DB + calDb
 
         // Single-sided RMS magnitude spectrum (for sine of amplitude A, RMS = A / sqrt(2))
         val magDb = FloatArray(bins)
@@ -422,12 +423,13 @@ object SpectrumDspEngine {
 
     /**
      * YIN Fundamental Pitch & Instrument Tuner (de Cheveigné & Kawahara, 2002).
+     * Uses exact O(N log N) FFT cross-correlation + prefix-sum energies for real-time mobile speed.
      * Accurate across 50 Hz .. 2000 Hz with parabolic lag interpolation.
      */
     fun detectPitchYin(
         samples: FloatArray,
         sampleRate: Int = SplAndDosimeterEngine.DEFAULT_SAMPLE_RATE,
-        minFreqHz: Double = 55.0,
+        minFreqHz: Double = 50.0,
         maxFreqHz: Double = 2000.0,
         threshold: Double = 0.15
     ): PitchTunerReport {
@@ -436,11 +438,14 @@ object SpectrumDspEngine {
             return PitchTunerReport(false, 0.0, "--", 0, 0.0, 0.0)
         }
 
-        // Gate silence / noise floor
+        // Sanitize all samples upfront (guarding against NaN/Inf) and gate silence / noise floor
+        val clean = DoubleArray(n)
         var sumSq = 0.0
         for (i in 0 until n) {
-            val s = samples[i].toDouble()
-            if (s.isFinite()) sumSq += s * s
+            val raw = samples[i].toDouble()
+            val s = if (raw.isFinite()) raw else 0.0
+            clean[i] = s
+            sumSq += s * s
         }
         val rms = sqrt(sumSq / n)
         if (rms < 1e-4) {
@@ -454,14 +459,41 @@ object SpectrumDspEngine {
         }
 
         val halfWindow = n - maxTau
+
+        // Prefix sums of squared signal for O(1) window energy lookup
+        val prefixSq = DoubleArray(n + 1)
+        for (i in 0 until n) {
+            prefixSq[i + 1] = prefixSq[i] + clean[i] * clean[i]
+        }
+        val e0 = prefixSq[halfWindow]
+
+        // Exact cross-correlation r[tau] = sum_{j=0}^{halfWindow-1} clean[j] * clean[j + tau] via Radix-2 FFT
+        val fftLen = nextHigherPowerOfTwo(n + maxTau)
+        val aRe = DoubleArray(fftLen)
+        val aIm = DoubleArray(fftLen)
+        val bRe = DoubleArray(fftLen)
+        val bIm = DoubleArray(fftLen)
+        for (j in 0 until halfWindow) aRe[j] = clean[j]
+        for (j in 0 until n) bRe[j] = clean[j]
+
+        fftInPlace(aRe, aIm)
+        fftInPlace(bRe, bIm)
+
+        // Compute conj(A) * B, then conjugate before forward FFT to evaluate IFFT(conj(A) * B)
+        for (k in 0 until fftLen) {
+            val cRe = aRe[k] * bRe[k] + aIm[k] * bIm[k]
+            val cIm = aRe[k] * bIm[k] - aIm[k] * bRe[k]
+            aRe[k] = cRe
+            aIm[k] = -cIm
+        }
+        fftInPlace(aRe, aIm)
+
+        val invFftLen = 1.0 / fftLen.toDouble()
         val diff = DoubleArray(maxTau + 1)
         for (tau in 1..maxTau) {
-            var sum = 0.0
-            for (j in 0 until halfWindow) {
-                val d = samples[j].toDouble() - samples[j + tau].toDouble()
-                sum += d * d
-            }
-            diff[tau] = sum
+            val eTau = prefixSq[tau + halfWindow] - prefixSq[tau]
+            val cross = aRe[tau] * invFftLen
+            diff[tau] = (e0 + eTau - 2.0 * cross).coerceAtLeast(0.0)
         }
 
         // Cumulative mean normalized difference function (CMNDF)
@@ -557,6 +589,12 @@ object SpectrumDspEngine {
     private fun nextLowerPowerOfTwo(v: Int): Int {
         var p = 1
         while ((p shl 1) <= v) p = p shl 1
+        return p
+    }
+
+    private fun nextHigherPowerOfTwo(v: Int): Int {
+        var p = 1
+        while (p < v) p = p shl 1
         return p
     }
 }

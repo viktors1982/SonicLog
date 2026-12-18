@@ -3,10 +3,15 @@ package com.soniclog.acoustics.domain
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import com.soniclog.acoustics.data.model.EarSide
 import com.soniclog.acoustics.data.model.SignalWaveform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -14,6 +19,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -136,6 +142,41 @@ class PureSignalSynthesizer(
         }
     }
 
+    /**
+     * Fills an interleaved stereo float buffer [L0, R0, L1, R1, ...] with true EarSide routing
+     * (LEFT -> left channel only, RIGHT -> right channel only, BOTH -> dual-mono).
+     */
+    fun fillStereoBuffer(
+        interleavedStereo: FloatArray,
+        waveform: SignalWaveform,
+        frequencyHz: Double = 1000.0,
+        gainDbfs: Double = -12.0,
+        earSide: EarSide = EarSide.BOTH,
+        sweepStartHz: Double = 20.0,
+        sweepEndHz: Double = 20000.0,
+        sweepDurationSec: Double = 4.0
+    ) {
+        val frames = interleavedStereo.size / 2
+        if (frames <= 0) return
+        val mono = FloatArray(frames)
+        fillBuffer(
+            buffer = mono,
+            waveform = waveform,
+            frequencyHz = frequencyHz,
+            gainDbfs = gainDbfs,
+            sweepStartHz = sweepStartHz,
+            sweepEndHz = sweepEndHz,
+            sweepDurationSec = sweepDurationSec
+        )
+        val leftGain = if (earSide == EarSide.RIGHT) 0f else 1f
+        val rightGain = if (earSide == EarSide.LEFT) 0f else 1f
+        for (i in 0 until frames) {
+            val s = mono[i]
+            interleavedStereo[i * 2] = s * leftGain
+            interleavedStereo[i * 2 + 1] = s * rightGain
+        }
+    }
+
     companion object {
         /**
          * Generates a crisp 20 ms linear/log reference chirp burst for Acoustic Loopback Latency estimation.
@@ -222,6 +263,25 @@ class PureSignalSynthesizer(
             )
         }
 
+        /**
+         * Compensates raw cross-correlation loopback latency by subtracting the measured delay
+         * between microphone capture start and probe emission start.
+         */
+        fun compensateLoopbackLatency(
+            raw: LoopbackLatencyResult,
+            emitOffsetMs: Double,
+            sampleRate: Int = SplAndDosimeterEngine.DEFAULT_SAMPLE_RATE
+        ): LoopbackLatencyResult {
+            if (!raw.valid) return raw
+            val safeOffsetMs = if (emitOffsetMs.isFinite()) emitOffsetMs.coerceAtLeast(0.0) else 0.0
+            val netLatencyMs = (raw.latencyMs - safeOffsetMs).coerceAtLeast(0.0)
+            val netLagSamples = ((netLatencyMs / 1000.0) * sampleRate.coerceAtLeast(1)).roundToInt()
+            return raw.copy(
+                latencyMs = netLatencyMs,
+                lagSamples = netLagSamples
+            )
+        }
+
         private fun normalizedCrossCorrAt(
             probe: FloatArray,
             probeNorm: Double,
@@ -231,18 +291,24 @@ class PureSignalSynthesizer(
             var dot = 0.0
             var capEnergy = 0.0
             for (i in probe.indices) {
-                val c = captured[lag + i].toDouble()
+                val rawC = captured[lag + i].toDouble()
+                val c = if (rawC.isFinite()) rawC else 0.0
                 dot += probe[i].toDouble() * c
                 capEnergy += c * c
             }
-            val denom = probeNorm * sqrt(capEnergy).coerceAtLeast(1e-12)
-            return abs(dot / denom)
+            // Reject silent / sub-noise-floor windows (< -70 dBFS RMS) so quantization noise never falsely locks
+            val minWindowEnergy = 1e-7 * probe.size.toDouble()
+            if (capEnergy < minWindowEnergy) return 0.0
+            val denom = probeNorm * sqrt(capEnergy)
+            if (denom <= 1e-12) return 0.0
+            return abs(dot / denom).coerceIn(0.0, 1.0)
         }
     }
 }
 
 /**
- * Real-time Android AudioTrack playback wrapper around [PureSignalSynthesizer].
+ * Real-time Android AudioTrack playback wrapper around [PureSignalSynthesizer]
+ * with interleaved stereo output for true Left/Right/Both ear routing in the Tinnitus Matcher.
  */
 class AudioSignalGeneratorPlayer(
     private val sampleRate: Int = SplAndDosimeterEngine.DEFAULT_SAMPLE_RATE
@@ -250,9 +316,11 @@ class AudioSignalGeneratorPlayer(
     private val synth = PureSignalSynthesizer(sampleRate)
     private var playJob: Job? = null
 
-    @Volatile
-    var isPlaying: Boolean = false
-        private set
+    private val _isPlayingFlow = MutableStateFlow(false)
+    val isPlayingFlow: StateFlow<Boolean> = _isPlayingFlow.asStateFlow()
+
+    val isPlaying: Boolean
+        get() = _isPlayingFlow.value
 
     @Volatile
     var currentWaveform: SignalWaveform = SignalWaveform.SINE
@@ -263,25 +331,30 @@ class AudioSignalGeneratorPlayer(
     @Volatile
     var currentGainDbfs: Double = -18.0
 
+    @Volatile
+    var currentEarSide: EarSide = EarSide.BOTH
+
     fun start(
         scope: CoroutineScope,
         waveform: SignalWaveform,
         frequencyHz: Double,
-        gainDbfs: Double
+        gainDbfs: Double,
+        earSide: EarSide = EarSide.BOTH
     ) {
         currentWaveform = waveform
         currentFrequencyHz = frequencyHz
         currentGainDbfs = gainDbfs
-        if (isPlaying) return
+        currentEarSide = earSide
+        if (_isPlayingFlow.value) return
         synth.reset()
-        isPlaying = true
+        _isPlayingFlow.value = true
 
         playJob = scope.launch(Dispatchers.Default) {
             val minBufBytes = AudioTrack.getMinBufferSize(
                 sampleRate,
-                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.CHANNEL_OUT_STEREO,
                 AudioFormat.ENCODING_PCM_FLOAT
-            ).coerceAtLeast(4096)
+            ).coerceAtLeast(8192)
 
             val track = runCatching {
                 AudioTrack.Builder()
@@ -295,7 +368,7 @@ class AudioSignalGeneratorPlayer(
                         AudioFormat.Builder()
                             .setSampleRate(sampleRate)
                             .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                             .build()
                     )
                     .setBufferSizeInBytes(minBufBytes * 2)
@@ -304,47 +377,52 @@ class AudioSignalGeneratorPlayer(
             }.getOrNull()
 
             if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
-                isPlaying = false
+                _isPlayingFlow.value = false
                 track?.release()
                 return@launch
             }
 
-            val chunk = FloatArray(1024)
+            val stereoChunk = FloatArray(1024 * 2)
             try {
                 track.play()
-                while (isActive && isPlaying) {
-                    synth.fillBuffer(
-                        buffer = chunk,
+                while (isActive && _isPlayingFlow.value) {
+                    synth.fillStereoBuffer(
+                        interleavedStereo = stereoChunk,
                         waveform = currentWaveform,
                         frequencyHz = currentFrequencyHz,
-                        gainDbfs = currentGainDbfs
+                        gainDbfs = currentGainDbfs,
+                        earSide = currentEarSide
                     )
-                    track.write(chunk, 0, chunk.size, AudioTrack.WRITE_BLOCKING)
+                    track.write(stereoChunk, 0, stereoChunk.size, AudioTrack.WRITE_BLOCKING)
                 }
             } finally {
-                isPlaying = false
+                _isPlayingFlow.value = false
                 runCatching { track.stop() }
                 runCatching { track.release() }
             }
         }
     }
 
-    fun updateParameters(waveform: SignalWaveform, frequencyHz: Double, gainDbfs: Double) {
+    fun updateParameters(
+        waveform: SignalWaveform,
+        frequencyHz: Double,
+        gainDbfs: Double,
+        earSide: EarSide = currentEarSide
+    ) {
         currentWaveform = waveform
         currentFrequencyHz = frequencyHz
         currentGainDbfs = gainDbfs
+        currentEarSide = earSide
     }
 
     /**
-     * Plays a one-shot probe burst synchronously on a background thread for Acoustic Loopback Latency testing.
+     * Pre-builds and pre-loads a MODE_STATIC AudioTrack with [probe] BEFORE recording begins,
+     * avoiding AudioTrack allocation jitter during loopback latency measurement.
      */
-    fun playProbeBurstOnce(probe: FloatArray) {
-        val minBufBytes = AudioTrack.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_OUT_MONO,
-            AudioFormat.ENCODING_PCM_FLOAT
-        ).coerceAtLeast(probe.size * 4)
-
+    fun prepareProbeTrack(probe: FloatArray): AudioTrack? {
+        val padded = FloatArray(probe.size + 1024)
+        probe.copyInto(padded, 0)
+        val byteSize = padded.size * 4
         val track = runCatching {
             AudioTrack.Builder()
                 .setAudioAttributes(
@@ -360,18 +438,37 @@ class AudioSignalGeneratorPlayer(
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
                 )
-                .setBufferSizeInBytes(minBufBytes)
-                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(byteSize)
+                .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-        }.getOrNull() ?: return
+        }.getOrNull() ?: return null
 
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            runCatching { track.release() }
+            return null
+        }
+        val written = track.write(padded, 0, padded.size, AudioTrack.WRITE_BLOCKING)
+        if (written <= 0) {
+            runCatching { track.release() }
+            return null
+        }
+        return track
+    }
+
+    /**
+     * Triggers a pre-loaded static probe track, invokes [onPlayTriggeredNs] at the exact play timestamp,
+     * and waits until acoustic playback completes before releasing native resources.
+     */
+    suspend fun playPreparedProbeAndWait(
+        track: AudioTrack,
+        probeDurationMs: Long = 20L,
+        onPlayTriggeredNs: (Long) -> Unit
+    ) {
         try {
-            if (track.state == AudioTrack.STATE_INITIALIZED) {
-                track.play()
-                track.write(probe, 0, probe.size, AudioTrack.WRITE_BLOCKING)
-                // Brief silence pad so buffer flushes cleanly
-                track.write(FloatArray(1024), 0, 1024, AudioTrack.WRITE_BLOCKING)
-            }
+            onPlayTriggeredNs(System.nanoTime())
+            track.play()
+            // Wait long enough for the static buffer + output mixer pipeline to finish playing
+            delay(probeDurationMs + 90L)
         } finally {
             runCatching { track.stop() }
             runCatching { track.release() }
@@ -379,7 +476,7 @@ class AudioSignalGeneratorPlayer(
     }
 
     fun stop() {
-        isPlaying = false
+        _isPlayingFlow.value = false
         playJob?.cancel()
         playJob = null
     }

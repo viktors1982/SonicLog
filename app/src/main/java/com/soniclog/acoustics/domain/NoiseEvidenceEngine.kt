@@ -11,6 +11,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.round
 
 data class HashChainedRecord(
     val sequenceIndex: Int,
@@ -151,10 +152,34 @@ object NoiseEvidenceEngine {
 
     /**
      * Verifies cryptographic integrity across an entire ordered sequence of telemetry records.
-     * Detects any modified dB value, timestamp edit, altered band level, deleted row, or broken link.
+     * Detects any modified dB value, timestamp edit, altered band level, deleted row, broken link,
+     * and — when [expectedRootHashHex] / [expectedRecordCount] are supplied — tail truncation or
+     * full-chain replacement against the sealed session header.
      */
-    fun verifyHashChain(records: List<HashChainedRecord>): ChainVerificationResult {
+    fun verifyHashChain(
+        records: List<HashChainedRecord>,
+        expectedRootHashHex: String? = null,
+        expectedRecordCount: Int? = null
+    ): ChainVerificationResult {
         if (records.isEmpty()) {
+            if (expectedRecordCount != null && expectedRecordCount > 0) {
+                return ChainVerificationResult(
+                    isValid = false,
+                    totalRecords = 0,
+                    brokenAtIndex = 0,
+                    rootHashHex = GENESIS_HASH,
+                    failureReason = "Missing telemetry records (expected $expectedRecordCount, found 0)"
+                )
+            }
+            if (!expectedRootHashHex.isNullOrBlank() && !GENESIS_HASH.equals(expectedRootHashHex, ignoreCase = true)) {
+                return ChainVerificationResult(
+                    isValid = false,
+                    totalRecords = 0,
+                    brokenAtIndex = 0,
+                    rootHashHex = GENESIS_HASH,
+                    failureReason = "Root SHA-256 mismatch on empty record set"
+                )
+            }
             return ChainVerificationResult(
                 isValid = true,
                 totalRecords = 0,
@@ -210,11 +235,31 @@ object NoiseEvidenceEngine {
             expectedPrev = r.recordHashHex
         }
 
+        val computedRoot = records.last().recordHashHex
+        if (expectedRecordCount != null && records.size != expectedRecordCount) {
+            return ChainVerificationResult(
+                isValid = false,
+                totalRecords = records.size,
+                brokenAtIndex = records.size,
+                rootHashHex = computedRoot,
+                failureReason = "Tail truncation / record count mismatch (expected $expectedRecordCount, found ${records.size})"
+            )
+        }
+        if (!expectedRootHashHex.isNullOrBlank() && !computedRoot.equals(expectedRootHashHex, ignoreCase = true)) {
+            return ChainVerificationResult(
+                isValid = false,
+                totalRecords = records.size,
+                brokenAtIndex = records.lastIndex,
+                rootHashHex = computedRoot,
+                failureReason = "Root SHA-256 mismatch against sealed session header"
+            )
+        }
+
         return ChainVerificationResult(
             isValid = true,
             totalRecords = records.size,
             brokenAtIndex = null,
-            rootHashHex = records.last().recordHashHex,
+            rootHashHex = computedRoot,
             failureReason = null
         )
     }
@@ -260,20 +305,7 @@ object NoiseEvidenceEngine {
         val durationHours = durationMs / 3_600_000.0
 
         // Merge consecutive snore-flagged frames (within 2.5s gap) into discrete snore events
-        var events = 0
-        var inEvent = false
-        var lastSnoreTs = Long.MIN_VALUE
-        for (r in records) {
-            if (r.snoreFlag) {
-                if (!inEvent || (r.timestampMs - lastSnoreTs) > 2500L) {
-                    events++
-                    inEvent = true
-                }
-                lastSnoreTs = r.timestampMs
-            } else {
-                inEvent = false
-            }
-        }
+        val events = countDiscreteSnoreEvents(records)
 
         val snoreIndex = events / durationHours.coerceAtLeast(1.0 / 60.0)
         val peakDba = records.maxOf { it.laeqDb }
@@ -321,14 +353,14 @@ object NoiseEvidenceEngine {
             put("sessionTitle", sessionTitle)
             put("startedAtUtc", isoFmt.format(Instant.ofEpochMilli(startedAtMs)))
             put("endedAtUtc", isoFmt.format(Instant.ofEpochMilli(endedAtMs)))
-            put("durationHours", (snore.durationHours * 100.0).toInt() / 100.0)
+            put("durationHours", roundSafe(snore.durationHours, 100.0))
             put("calibrationTier", calibrationTier.name)
             put("snoreEventsCount", snore.snoreEventsCount)
-            put("snoreIndexPerHour", (snore.snoreIndexPerHr * 10.0).toInt() / 10.0)
+            put("snoreIndexPerHour", roundSafe(snore.snoreIndexPerHr, 10.0))
             put("severityBand", snore.severityBand)
-            put("peakDba", (snore.peakDba * 10.0).toInt() / 10.0)
-            put("avgLaeqDba", (snore.avgDba * 10.0).toInt() / 10.0)
-            put("quietRatioPct", (snore.quietRatioPct * 10.0).toInt() / 10.0)
+            put("peakDba", roundSafe(snore.peakDba, 10.0))
+            put("avgLaeqDba", roundSafe(snore.avgDba, 10.0))
+            put("quietRatioPct", roundSafe(snore.quietRatioPct, 10.0))
             put("sha256ChainValid", chain.isValid)
             put("sha256RootHash", chain.rootHashHex)
             put("recordCount", chain.totalRecords)
@@ -438,6 +470,27 @@ object NoiseEvidenceEngine {
             content = sb.toString()
         )
     }
+
+    fun countDiscreteSnoreEvents(records: List<HashChainedRecord>, mergeGapMs: Long = 2500L): Int {
+        var events = 0
+        var inEvent = false
+        var lastSnoreTs = Long.MIN_VALUE
+        for (r in records) {
+            if (r.snoreFlag) {
+                if (!inEvent || (r.timestampMs - lastSnoreTs) > mergeGapMs) {
+                    events++
+                    inEvent = true
+                }
+                lastSnoreTs = r.timestampMs
+            } else {
+                inEvent = false
+            }
+        }
+        return events
+    }
+
+    private fun roundSafe(value: Double, scale: Double): Double =
+        if (value.isFinite()) round(value * scale) / scale else 0.0
 
     private fun csvEscape(raw: String): String {
         val guarded = if (raw.isNotEmpty() && raw[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {

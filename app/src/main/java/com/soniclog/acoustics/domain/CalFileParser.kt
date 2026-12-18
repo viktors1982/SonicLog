@@ -71,6 +71,8 @@ object CalFileParser {
         """(?i)sens(?:itivity)?\s*factor\s*=\s*([+-]?\d+(?:\.\d+)?)\s*dB"""
     )
     private val SPLIT_REGEX = Regex("""[\s,;]+""")
+    private const val MAX_INPUT_LINES = 50_000
+    private const val MAX_STORED_POINTS = 1024
 
     fun parse(rawText: String, fallbackName: String = "USB-C Cal Profile"): ParsedCalProfile {
         val warnings = mutableListOf<String>()
@@ -78,8 +80,10 @@ object CalFileParser {
         var detectedName = fallbackName
         val rawPoints = mutableListOf<CalPoint>()
 
-        rawText.lineSequence().forEachIndexed { idx, rawLine ->
-            val line = rawLine.trim()
+        // Strip UTF-8 BOM (\uFEFF) and normalize CRLF so Windows REW / UMIK-1 / UMM-6 files parse cleanly
+        val cleanText = rawText.removePrefix("\uFEFF")
+        cleanText.lineSequence().take(MAX_INPUT_LINES).forEachIndexed { idx, rawLine ->
+            val line = rawLine.trimStart('\uFEFF').trim()
             if (line.isEmpty()) return@forEachIndexed
 
             // Parse optional UMIK-1 / UMM-6 header metadata
@@ -91,7 +95,11 @@ object CalFileParser {
             }
             if (line.startsWith("\"") || line.startsWith("*") || line.startsWith("#") || line.startsWith(";")) {
                 val cleaned = line.trim('"', ' ').trimStart('*', '#', ';', ' ').trim()
-                if (cleaned.contains("UMIK", ignoreCase = true) || cleaned.contains("UMM-6", ignoreCase = true)) {
+                if (cleaned.contains("UMIK", ignoreCase = true) ||
+                    cleaned.contains("UMM-6", ignoreCase = true) ||
+                    cleaned.contains("Dayton", ignoreCase = true) ||
+                    cleaned.contains("ECM8000", ignoreCase = true)
+                ) {
                     detectedName = cleaned.take(72)
                 }
                 return@forEachIndexed
@@ -120,7 +128,7 @@ object CalFileParser {
         }
 
         // Sort ascending by frequency and average duplicate frequency rows
-        val merged = rawPoints
+        var merged = rawPoints
             .groupBy { kotlin.math.round(it.frequencyHz * 100.0) / 100.0 }
             .entries
             .sortedBy { it.key }
@@ -133,6 +141,18 @@ object CalFileParser {
                     phaseDeg = if (phases.isNotEmpty()) phases.average() else null
                 )
             }
+
+        // Guard Room/CSV storage if an unusually dense table (>1024 points) is imported
+        if (merged.size > MAX_STORED_POINTS) {
+            val stride = (merged.size - 1).toDouble() / (MAX_STORED_POINTS - 1).toDouble()
+            val sampled = ArrayList<CalPoint>(MAX_STORED_POINTS)
+            for (i in 0 until MAX_STORED_POINTS) {
+                val srcIdx = kotlin.math.round(i * stride).toInt().coerceIn(0, merged.lastIndex)
+                sampled += merged[srcIdx]
+            }
+            merged = sampled.distinctBy { it.frequencyHz }
+            warnings += "Downsampled dense table to ${merged.size} points"
+        }
 
         if (merged.size < 2) {
             warnings += "Calibration table has fewer than 2 valid frequency-dB rows."

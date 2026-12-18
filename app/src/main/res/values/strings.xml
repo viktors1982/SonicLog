@@ -75,6 +75,7 @@
     <string name="action_reset">Reset</string>
     <string name="action_stop_demo">Stop Demo</string>
     <string name="msg_mic_permission_denied">Microphone permission denied — use the Acoustic Demo Simulator or grant permission to measure live sound.</string>
+    <string name="msg_high_volume_warning">Media volume is high (%d%%) — lower volume to protect hearing before playing high-frequency tones.</string>
 
     <!-- Tab 2: RTA & Spectrum -->
     <string name="spectrum_title">RTA, Spectrum &amp; Pitch Lab</string>

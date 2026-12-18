@@ -177,7 +177,7 @@ fun MeterDoseScreen(
                                 )
                             }
                             Text(
-                                text = "${live.activeAudioSourceLabel} · ${String.format(Locale.US, "%+.1f dB", settings.calibrationOffsetDb)}",
+                                text = "${live.activeAudioSourceLabel} · ${String.format(Locale.US, "%+.1f dB", live.effectiveCalibrationOffsetDb)}",
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

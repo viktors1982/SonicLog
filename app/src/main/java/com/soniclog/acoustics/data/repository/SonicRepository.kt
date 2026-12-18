@@ -1,6 +1,7 @@
 package com.soniclog.acoustics.data.repository
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.soniclog.acoustics.data.local.CalProfileEntity
 import com.soniclog.acoustics.data.local.RoomMeasurementEntity
 import com.soniclog.acoustics.data.local.SonicLogDatabase
@@ -25,6 +26,8 @@ import com.soniclog.acoustics.domain.Rt60AnalysisResult
 import com.soniclog.acoustics.domain.SplAndDosimeterEngine
 import kotlinx.coroutines.flow.Flow
 import java.util.Locale
+import kotlin.math.log10
+import kotlin.math.pow
 
 class SonicRepository(
     val appContext: Context,
@@ -109,52 +112,54 @@ class SonicRepository(
         )
         val snore = NoiseEvidenceEngine.evaluateSnoreSession(records)
 
-        val sessionId = db.telemetrySessionDao().insert(
-            TelemetrySessionEntity(
-                title = title,
-                kind = kind,
-                startedAtMs = startedAtMs,
-                endedAtMs = endedAtMs,
-                standard = standard,
-                calibrationTier = calibrationTier,
-                calibrationOffsetDb = calibrationOffsetDb,
-                calProfileName = calProfileName,
-                laeqDb = laeq,
-                lcPeakDb = lcPeak,
-                lMaxDb = lMax,
-                lMinDb = lMin,
-                l10Db = l10,
-                l50Db = l50,
-                l90Db = l90,
-                twa8hDb = dosimeter.twa8hDb,
-                dosePct = dosimeter.dosePct,
-                snoreEventsCount = snore.snoreEventsCount,
-                snoreIndexPerHr = snore.snoreIndexPerHr,
-                quietRatioPct = snore.quietRatioPct,
-                sampleCount = records.size,
-                rootHashHex = verification.rootHashHex,
-                chainValid = verification.isValid,
-                notes = notes
+        return db.withTransaction {
+            val sessionId = db.telemetrySessionDao().insert(
+                TelemetrySessionEntity(
+                    title = title,
+                    kind = kind,
+                    startedAtMs = startedAtMs,
+                    endedAtMs = endedAtMs,
+                    standard = standard,
+                    calibrationTier = calibrationTier,
+                    calibrationOffsetDb = calibrationOffsetDb,
+                    calProfileName = calProfileName,
+                    laeqDb = laeq,
+                    lcPeakDb = lcPeak,
+                    lMaxDb = lMax,
+                    lMinDb = lMin,
+                    l10Db = l10,
+                    l50Db = l50,
+                    l90Db = l90,
+                    twa8hDb = dosimeter.twa8hDb,
+                    dosePct = dosimeter.dosePct,
+                    snoreEventsCount = snore.snoreEventsCount,
+                    snoreIndexPerHr = snore.snoreIndexPerHr,
+                    quietRatioPct = snore.quietRatioPct,
+                    sampleCount = records.size,
+                    rootHashHex = verification.rootHashHex,
+                    chainValid = verification.isValid,
+                    notes = notes
+                )
             )
-        )
 
-        val entities = records.map { r ->
-            TelemetryRecordEntity(
-                sessionId = sessionId,
-                sequenceIndex = r.sequenceIndex,
-                timestampMs = r.timestampMs,
-                laeqDb = r.laeqDb,
-                lceqDb = r.lceqDb,
-                lzeqDb = r.lzeqDb,
-                lcPeakDb = r.lcPeakDb,
-                snoreFlag = r.snoreFlag,
-                bandLevelsCsv = r.bandLevelsCsv,
-                prevHashHex = r.prevHashHex,
-                recordHashHex = r.recordHashHex
-            )
+            val entities = records.map { r ->
+                TelemetryRecordEntity(
+                    sessionId = sessionId,
+                    sequenceIndex = r.sequenceIndex,
+                    timestampMs = r.timestampMs,
+                    laeqDb = r.laeqDb,
+                    lceqDb = r.lceqDb,
+                    lzeqDb = r.lzeqDb,
+                    lcPeakDb = r.lcPeakDb,
+                    snoreFlag = r.snoreFlag,
+                    bandLevelsCsv = r.bandLevelsCsv,
+                    prevHashHex = r.prevHashHex,
+                    recordHashHex = r.recordHashHex
+                )
+            }
+            db.telemetryRecordDao().insertAll(entities)
+            sessionId
         }
-        db.telemetryRecordDao().insertAll(entities)
-        return sessionId
     }
 
     suspend fun getChainedRecords(sessionId: Long): List<HashChainedRecord> =
@@ -174,21 +179,27 @@ class SonicRepository(
         }
 
     suspend fun verifySessionIntegrity(sessionId: Long): ChainVerificationResult {
+        val existing = db.telemetrySessionDao().getById(sessionId)
         val records = getChainedRecords(sessionId)
-        val result = NoiseEvidenceEngine.verifyHashChain(records)
-        db.telemetrySessionDao().getById(sessionId)?.let { existing ->
-            if (existing.chainValid != result.isValid || existing.rootHashHex != result.rootHashHex) {
-                db.telemetrySessionDao().update(
-                    existing.copy(chainValid = result.isValid, rootHashHex = result.rootHashHex)
-                )
-            }
+        val result = NoiseEvidenceEngine.verifyHashChain(
+            records = records,
+            expectedRootHashHex = existing?.rootHashHex,
+            expectedRecordCount = existing?.sampleCount
+        )
+        // NEVER overwrite existing.rootHashHex during audit (prevents concealing tail-truncation tampering)
+        if (existing != null && existing.chainValid != result.isValid) {
+            db.telemetrySessionDao().update(existing.copy(chainValid = result.isValid))
         }
         return result
     }
 
     suspend fun buildSessionMarkdownExport(session: TelemetrySessionEntity): ExportDocument {
         val records = getChainedRecords(session.id)
-        val chain = NoiseEvidenceEngine.verifyHashChain(records)
+        val chain = NoiseEvidenceEngine.verifyHashChain(
+            records = records,
+            expectedRootHashHex = session.rootHashHex,
+            expectedRecordCount = session.sampleCount
+        )
         val snore = if (session.kind == SessionKind.OVERNIGHT_SNORE) {
             NoiseEvidenceEngine.evaluateSnoreSession(records)
         } else null
@@ -222,7 +233,11 @@ class SonicRepository(
 
     suspend fun buildVitalLogSnoreExport(session: TelemetrySessionEntity): ExportDocument {
         val records = getChainedRecords(session.id)
-        val chain = NoiseEvidenceEngine.verifyHashChain(records)
+        val chain = NoiseEvidenceEngine.verifyHashChain(
+            records = records,
+            expectedRootHashHex = session.rootHashHex,
+            expectedRecordCount = session.sampleCount
+        )
         val snore = NoiseEvidenceEngine.evaluateSnoreSession(records)
         return NoiseEvidenceEngine.buildVitalLogSnoreJson(
             sessionTitle = session.title,
@@ -237,14 +252,19 @@ class SonicRepository(
     suspend fun computeAverageBandsForSession(sessionId: Long): FloatArray {
         val records = getChainedRecords(sessionId)
         if (records.isEmpty()) return FloatArray(30) { 35f }
-        val sums = DoubleArray(30)
+        // True acoustic energy (power) averaging across records: 10*log10(mean(10^(dB/10)))
+        val powerSums = DoubleArray(30)
         for (r in records) {
             val bands = NoiseEvidenceEngine.parseBandsCsv(r.bandLevelsCsv)
             for (i in 0 until 30) {
-                sums[i] += bands[i].toDouble()
+                val db = bands[i].toDouble().coerceIn(0.0, 150.0)
+                powerSums[i] += 10.0.pow(db / 10.0)
             }
         }
-        return FloatArray(30) { i -> (sums[i] / records.size.toDouble()).toFloat() }
+        val n = records.size.toDouble()
+        return FloatArray(30) { i ->
+            (10.0 * log10((powerSums[i] / n).coerceAtLeast(1e-12))).coerceIn(0.0, 150.0).toFloat()
+        }
     }
 
     suspend fun deleteSession(sessionId: Long) {

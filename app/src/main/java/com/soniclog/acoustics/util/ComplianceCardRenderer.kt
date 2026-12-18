@@ -89,7 +89,15 @@ object ComplianceCardRenderer {
             textSize = 28f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText(session.title.take(44), 96f, 212f, titlePaint)
+        val maxTitleWidth = heroRect.width() - 64f
+        val rawTitle = session.title.ifBlank { "Acoustic Telemetry Session" }
+        val fittedCount = titlePaint.breakText(rawTitle, true, maxTitleWidth, null)
+        val displayTitle = if (fittedCount < rawTitle.length && fittedCount > 1) {
+            rawTitle.take(fittedCount - 1) + "…"
+        } else {
+            rawTitle
+        }
+        canvas.drawText(displayTitle, 96f, 212f, titlePaint)
 
         val tierPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = pinkBright
@@ -108,14 +116,17 @@ object ComplianceCardRenderer {
             textSize = 86f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        canvas.drawText(String.format(Locale.US, "%.1f", session.laeqDb), 96f, 362f, heroNumPaint)
+        val safeLaeq = if (session.laeqDb.isFinite()) session.laeqDb.coerceIn(0.0, 150.0) else 0.0
+        val laeqStr = String.format(Locale.US, "%.1f", safeLaeq)
+        canvas.drawText(laeqStr, 96f, 362f, heroNumPaint)
 
         val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = hotPink
             textSize = 30f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        canvas.drawText("dBA LAeq", 360f, 362f, unitPaint)
+        val laeqWidth = heroNumPaint.measureText(laeqStr)
+        canvas.drawText("dBA LAeq", 96f + laeqWidth + 18f, 362f, unitPaint)
 
         val subMetricPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = muted
@@ -155,13 +166,23 @@ object ComplianceCardRenderer {
         }
         canvas.drawArc(ringOval, -90f, doseFrac * 360f, false, ringArc)
 
+        val safeDosePct = if (session.dosePct.isFinite()) session.dosePct.coerceAtLeast(0.0) else 0.0
+        val doseLabel = when {
+            safeDosePct >= 10_000.0 -> ">9999%"
+            safeDosePct >= 100.0 -> String.format(Locale.US, "%.0f%%", safeDosePct)
+            else -> String.format(Locale.US, "%.1f%%", safeDosePct)
+        }
         val ringValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 34f
+            textSize = when {
+                doseLabel.length >= 6 -> 24f
+                doseLabel.length == 5 -> 29f
+                else -> 34f
+            }
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        canvas.drawText(String.format(Locale.US, "%.1f%%", session.dosePct), ringCx, ringCy + 8f, ringValPaint)
+        canvas.drawText(doseLabel, ringCx, ringCy + 8f, ringValPaint)
         val ringSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = muted
             textSize = 18f

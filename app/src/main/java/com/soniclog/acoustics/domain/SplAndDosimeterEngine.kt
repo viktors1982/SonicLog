@@ -170,11 +170,29 @@ class SplAndDosimeterEngine(
     private var totalSamples = 0L
     private var maxAbsC = 1e-9
 
-    private var lMaxDb = Double.NEGATIVE_INFINITY
-    private var lMinDb = Double.POSITIVE_INFINITY
+    // Last-frame filtered energy & peak for exact interval-integrated evidence/snore logging
+    var lastFrameMeanSqA: Double = 0.0
+        private set
+    var lastFrameMeanSqC: Double = 0.0
+        private set
+    var lastFrameMeanSqZ: Double = 0.0
+        private set
+    var lastFrameMaxAbsC: Double = 0.0
+        private set
 
-    // Histogram for exact, O(1)-memory statistical percentiles L10, L50, L90 (0.0..150.0 dB at 0.2 dB bins)
-    private val histBins = IntArray(HIST_BIN_COUNT)
+    // Uncalibrated per-weighting extrema & histograms (nominal 120 dB FS) so toggling A/C/Z
+    // or adjusting calibration offset mid-session never contaminates or drifts statistics.
+    private var lMaxNomA = Double.NEGATIVE_INFINITY
+    private var lMinNomA = Double.POSITIVE_INFINITY
+    private var lMaxNomC = Double.NEGATIVE_INFINITY
+    private var lMinNomC = Double.POSITIVE_INFINITY
+    private var lMaxNomZ = Double.NEGATIVE_INFINITY
+    private var lMinNomZ = Double.POSITIVE_INFINITY
+
+    // Histograms for exact, O(1)-memory statistical percentiles L10, L50, L90 (0.0..150.0 dB at 0.2 dB bins)
+    private val histBinsA = IntArray(HIST_BIN_COUNT)
+    private val histBinsC = IntArray(HIST_BIN_COUNT)
+    private val histBinsZ = IntArray(HIST_BIN_COUNT)
     private var histTotalFrames = 0L
 
     // Dosimeter accumulator
@@ -190,9 +208,16 @@ class SplAndDosimeterEngine(
         sumSqA = 0.0; sumSqC = 0.0; sumSqZ = 0.0
         totalSamples = 0L
         maxAbsC = 1e-9
-        lMaxDb = Double.NEGATIVE_INFINITY
-        lMinDb = Double.POSITIVE_INFINITY
-        histBins.fill(0)
+        lastFrameMeanSqA = 0.0
+        lastFrameMeanSqC = 0.0
+        lastFrameMeanSqZ = 0.0
+        lastFrameMaxAbsC = 0.0
+        lMaxNomA = Double.NEGATIVE_INFINITY; lMinNomA = Double.POSITIVE_INFINITY
+        lMaxNomC = Double.NEGATIVE_INFINITY; lMinNomC = Double.POSITIVE_INFINITY
+        lMaxNomZ = Double.NEGATIVE_INFINITY; lMinNomZ = Double.POSITIVE_INFINITY
+        histBinsA.fill(0)
+        histBinsC.fill(0)
+        histBinsZ.fill(0)
         histTotalFrames = 0L
         doseFractionNiosh = 0.0
         doseFractionOsha = 0.0
@@ -208,13 +233,14 @@ class SplAndDosimeterEngine(
         timeWeighting: TimeWeighting = TimeWeighting.FAST,
         standard: DosimeterStandard = DosimeterStandard.EU_NIOSH
     ): SplSnapshot {
-        val calDb = calibrationOffsetDb.coerceIn(-20.0, 20.0)
+        val calDb = if (calibrationOffsetDb.isFinite()) calibrationOffsetDb.coerceIn(-40.0, 40.0) else 0.0
         val refDb = NOMINAL_FULL_SCALE_SPL_DB + calDb
 
         if (samples.isEmpty()) {
             return currentSnapshot(calDb, frequencyWeighting, timeWeighting, standard)
         }
 
+        val wasEmpty = (totalSamples == 0L)
         var frameSumSqA = 0.0
         var frameSumSqC = 0.0
         var frameSumSqZ = 0.0
@@ -254,6 +280,29 @@ class SplAndDosimeterEngine(
         }
 
         val n = samples.size
+        val meanSqA = frameSumSqA / n.toDouble()
+        val meanSqC = frameSumSqC / n.toDouble()
+        val meanSqZ = frameSumSqZ / n.toDouble()
+
+        // On the very first frame after startup/reset, seed cold envelopes to at least the initial
+        // frame power so Slow (1000 ms) weighting does not poison Lmin/L90 with a -14 dB cold-start dip.
+        if (wasEmpty && meanSqZ > 1e-12) {
+            envFastA = maxOf(envFastA, meanSqA)
+            envSlowA = maxOf(envSlowA, meanSqA)
+            envImpulseA = maxOf(envImpulseA, meanSqA)
+            envFastC = maxOf(envFastC, meanSqC)
+            envSlowC = maxOf(envSlowC, meanSqC)
+            envImpulseC = maxOf(envImpulseC, meanSqC)
+            envFastZ = maxOf(envFastZ, meanSqZ)
+            envSlowZ = maxOf(envSlowZ, meanSqZ)
+            envImpulseZ = maxOf(envImpulseZ, meanSqZ)
+        }
+
+        lastFrameMeanSqA = meanSqA
+        lastFrameMeanSqC = meanSqC
+        lastFrameMeanSqZ = meanSqZ
+        lastFrameMaxAbsC = frameMaxAbsC
+
         sumSqA += frameSumSqA
         sumSqC += frameSumSqC
         sumSqZ += frameSumSqZ
@@ -261,18 +310,26 @@ class SplAndDosimeterEngine(
         if (frameMaxAbsC > maxAbsC) maxAbsC = frameMaxAbsC
 
         val frameDurationSec = n.toDouble() / sampleRate.toDouble()
-        val frameDba = powerToSpl(frameSumSqA / n, refDb)
+        val frameDba = powerToSpl(meanSqA, refDb)
         // Update both standards continuously so toggling EU/NIOSH <-> OSHA is instant
         doseFractionNiosh += incrementalDoseFraction(frameDba, frameDurationSec, DosimeterStandard.EU_NIOSH)
         doseFractionOsha += incrementalDoseFraction(frameDba, frameDurationSec, DosimeterStandard.OSHA)
 
-        // Update frame-level statistics on selected frequency & time weighting
-        val instantWeighted = selectedWeightedSpl(frequencyWeighting, timeWeighting, refDb)
-        if (instantWeighted > lMaxDb) lMaxDb = instantWeighted
-        if (instantWeighted < lMinDb) lMinDb = instantWeighted
+        // Update independent per-weighting nominal statistics (uncalibrated; calDb applied at read time)
+        val nomA = selectedWeightedSpl(FrequencyWeighting.A, timeWeighting, NOMINAL_FULL_SCALE_SPL_DB)
+        val nomC = selectedWeightedSpl(FrequencyWeighting.C, timeWeighting, NOMINAL_FULL_SCALE_SPL_DB)
+        val nomZ = selectedWeightedSpl(FrequencyWeighting.Z, timeWeighting, NOMINAL_FULL_SCALE_SPL_DB)
 
-        val bin = ((instantWeighted / HIST_BIN_STEP_DB).toInt()).coerceIn(0, HIST_BIN_COUNT - 1)
-        histBins[bin]++
+        if (nomA > lMaxNomA) lMaxNomA = nomA
+        if (nomA < lMinNomA) lMinNomA = nomA
+        if (nomC > lMaxNomC) lMaxNomC = nomC
+        if (nomC < lMinNomC) lMinNomC = nomC
+        if (nomZ > lMaxNomZ) lMaxNomZ = nomZ
+        if (nomZ < lMinNomZ) lMinNomZ = nomZ
+
+        histBinsA[((nomA / HIST_BIN_STEP_DB).toInt()).coerceIn(0, HIST_BIN_COUNT - 1)]++
+        histBinsC[((nomC / HIST_BIN_STEP_DB).toInt()).coerceIn(0, HIST_BIN_COUNT - 1)]++
+        histBinsZ[((nomZ / HIST_BIN_STEP_DB).toInt()).coerceIn(0, HIST_BIN_COUNT - 1)]++
         histTotalFrames++
 
         return currentSnapshot(calDb, frequencyWeighting, timeWeighting, standard)
@@ -323,9 +380,17 @@ class SplAndDosimeterEngine(
         val laeq = if (totalSamples > 0L) powerToSpl(sumSqA / count, refDb) else 0.0
         val lceq = if (totalSamples > 0L) powerToSpl(sumSqC / count, refDb) else 0.0
         val lzeq = if (totalSamples > 0L) powerToSpl(sumSqZ / count, refDb) else 0.0
-        val lcPeak = if (totalSamples > 0L) (20.0 * log10(maxAbsC.coerceAtLeast(1e-9)) + refDb).coerceAtLeast(0.0) else 0.0
+        val lcPeak = if (totalSamples > 0L) (20.0 * log10(maxAbsC.coerceAtLeast(1e-9)) + refDb).coerceIn(0.0, 150.0) else 0.0
 
-        val (l10, l50, l90) = computeHistogramPercentiles()
+        val (l10, l50, l90) = computeHistogramPercentiles(frequencyWeighting, calDb)
+        val (selMaxNom, selMinNom) = when (frequencyWeighting) {
+            FrequencyWeighting.A -> lMaxNomA to lMinNomA
+            FrequencyWeighting.C -> lMaxNomC to lMinNomC
+            FrequencyWeighting.Z -> lMaxNomZ to lMinNomZ
+        }
+        val selMax = if (selMaxNom.isFinite()) (selMaxNom + calDb).coerceIn(0.0, 150.0) else 0.0
+        val selMin = if (selMinNom.isFinite()) (selMinNom + calDb).coerceIn(0.0, 150.0) else 0.0
+
         val doseFraction = when (standard) {
             DosimeterStandard.EU_NIOSH -> doseFractionNiosh
             DosimeterStandard.OSHA -> doseFractionOsha
@@ -347,8 +412,8 @@ class SplAndDosimeterEngine(
             lceqDb = lceq,
             lzeqDb = lzeq,
             lcPeakDb = lcPeak,
-            lMaxDb = if (lMaxDb.isFinite()) lMaxDb else 0.0,
-            lMinDb = if (lMinDb.isFinite()) lMinDb else 0.0,
+            lMaxDb = selMax,
+            lMinDb = selMin,
             l10Db = l10,
             l50Db = l50,
             l90Db = l90,
@@ -367,19 +432,27 @@ class SplAndDosimeterEngine(
      * - L90 = background residual level exceeded 90% of the time (10th percentile of ascending levels)
      * Always satisfies L10 >= L50 >= L90.
      */
-    private fun computeHistogramPercentiles(): Triple<Double, Double, Double> {
+    private fun computeHistogramPercentiles(
+        frequencyWeighting: FrequencyWeighting,
+        calDb: Double
+    ): Triple<Double, Double, Double> {
         if (histTotalFrames <= 0L) return Triple(0.0, 0.0, 0.0)
-        val l10 = percentileFromHistogram(0.90)
-        val l50 = percentileFromHistogram(0.50)
-        val l90 = percentileFromHistogram(0.10)
+        val bins = when (frequencyWeighting) {
+            FrequencyWeighting.A -> histBinsA
+            FrequencyWeighting.C -> histBinsC
+            FrequencyWeighting.Z -> histBinsZ
+        }
+        val l10 = (percentileFromHistogram(bins, 0.90) + calDb).coerceIn(0.0, 150.0)
+        val l50 = (percentileFromHistogram(bins, 0.50) + calDb).coerceIn(0.0, 150.0)
+        val l90 = (percentileFromHistogram(bins, 0.10) + calDb).coerceIn(0.0, 150.0)
         return Triple(l10, l50, l90)
     }
 
-    private fun percentileFromHistogram(ascendingFraction: Double): Double {
+    private fun percentileFromHistogram(bins: IntArray, ascendingFraction: Double): Double {
         val target = ascendingFraction * histTotalFrames
         var acc = 0L
-        for (i in histBins.indices) {
-            acc += histBins[i]
+        for (i in bins.indices) {
+            acc += bins[i]
             if (acc >= target) {
                 return (i + 0.5) * HIST_BIN_STEP_DB
             }
